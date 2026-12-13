@@ -63,7 +63,7 @@ func login(ctx context.Context, env loginEnv) (store.Config, error) {
 			return cfg, err
 		}
 		fmt.Fprintln(out)
-		fmt.Fprintln(out, "Sign in to Plex: scan the code, or go to plex.tv/link and enter")
+		fmt.Fprintln(out, "Sign in to Plex: scan the code, or go to https://plex.tv/link and enter")
 		fmt.Fprintln(out)
 		fmt.Fprintf(out, "    %s\n\n", pin.Code)
 		if env.qr {
