@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -182,20 +183,30 @@ func (d Device) Connect(ctx context.Context, r Resource) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	type result struct {
-		c  Connection
-		ok bool
+		c   Connection
+		ok  bool
+		err error
 	}
 	results := make(chan result, len(r.Connections))
 	for _, c := range r.Connections {
 		go func() {
 			cl := New(c.URI, r.AccessToken, Options{Timeout: 5 * time.Second, ClientID: d.ID})
 			_, err := cl.Identity(ctx)
-			results <- result{c, err == nil}
+			results <- result{c, err == nil, err}
 		}()
 	}
 	var best *Connection
+	var failed []string
 	for range r.Connections {
 		res := <-results
+		if !res.ok {
+			reason := res.err
+			var ue *url.Error
+			if errors.As(reason, &ue) {
+				reason = ue.Err // drop the repeated "Get <url>:" prefix
+			}
+			failed = append(failed, fmt.Sprintf("  - %s: %v", res.c.URI, reason))
+		}
 		if res.ok && (best == nil || rank(res.c) < rank(*best)) {
 			best = &res.c
 		}
@@ -204,7 +215,8 @@ func (d Device) Connect(ctx context.Context, r Resource) (string, error) {
 		}
 	}
 	if best == nil {
-		return "", fmt.Errorf("couldn't reach %s at any of its %d addresses", r.Name, len(r.Connections))
+		return "", fmt.Errorf("couldn't reach %s at any of its %d addresses:\n%s",
+			r.Name, len(r.Connections), strings.Join(failed, "\n"))
 	}
 	return best.URI, nil
 }
