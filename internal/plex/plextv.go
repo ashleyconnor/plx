@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -199,7 +200,12 @@ func (d Device) Connect(ctx context.Context, r Resource) (string, error) {
 	for range r.Connections {
 		res := <-results
 		if !res.ok {
-			failed = append(failed, fmt.Sprintf("%s (%v)", res.c.URI, res.err))
+			reason := res.err
+			var ue *url.Error
+			if errors.As(reason, &ue) {
+				reason = ue.Err // drop the repeated "Get <url>:" prefix
+			}
+			failed = append(failed, fmt.Sprintf("  - %s: %v", res.c.URI, reason))
 		}
 		if res.ok && (best == nil || rank(res.c) < rank(*best)) {
 			best = &res.c
@@ -209,8 +215,8 @@ func (d Device) Connect(ctx context.Context, r Resource) (string, error) {
 		}
 	}
 	if best == nil {
-		return "", fmt.Errorf("couldn't reach %s at any of its %d addresses: %s",
-			r.Name, len(r.Connections), strings.Join(failed, "; "))
+		return "", fmt.Errorf("couldn't reach %s at any of its %d addresses:\n%s",
+			r.Name, len(r.Connections), strings.Join(failed, "\n"))
 	}
 	return best.URI, nil
 }
